@@ -69,8 +69,13 @@ class StudyCLI:
         except Exception as exc:  # pylint: disable=broad-except
             print(f"[Непредвиденная ошибка]: {exc}")
 
-    def _cmd_help(self, _args: list) -> None:
+    def _cmd_help(self, args: list) -> None:
         """Справка по командам."""
+        if args:
+            raise ValueError(
+                "Команда 'help' не принимает аргументов. Использование: help"
+            )
+
         print("\nСписок команд:")
         print("  add <предмет> <описание> <дедлайн>")
         print(
@@ -86,17 +91,29 @@ class StudyCLI:
         print("  exit / quit                  - Штатно завершить работу")
 
     def _cmd_add(self, args: list) -> None:
-        if len(args) < 3:
-            raise ValueError(
-                "Недостаточно аргументов.\n"
-                'Использование: add <предмет> <описание> "ГГГГ-ММ-ДД ЧЧ:ММ"'
+        if len(args) != 3:
+            msg = (
+                "Недостаточно аргументов."
+                if len(args) < 3
+                else "Слишком много аргументов."
             )
+            raise ValueError(
+                f"{msg}\n"
+                f'Использование: add <предмет> <описание> "{DATETIME_FORMAT}"'
+            )
+
         task = self._service.add_task(args[0], args[1], args[2])
         print(f"\nЗадание #{task.id} по предмету '{task.subject}' успешно сохранено!")
 
     def _cmd_list(self, args: list) -> None:
+        if len(args) > 1:
+            raise ValueError(
+                "Слишком много аргументов.\n"
+                "Использование: list [new|in_progress|done]"
+            )
+
         filter_status = None
-        if args:
+        if len(args) == 1:
             status_input = args[0].lower()
             try:
                 filter_status = TaskStatus(status_input)
@@ -127,8 +144,14 @@ class StudyCLI:
         print("-" * 65)
 
     def _cmd_done(self, args: list) -> None:
-        if not args:
-            raise ValueError("Укажите ID задания: done <id>")
+        if len(args) != 1:
+            msg = (
+                "Недостаточно аргументов."
+                if len(args) < 1
+                else "Слишком много аргументов."
+            )
+            raise ValueError(f"{msg}\nИспользование: done <id>")
+
         try:
             task_id = int(args[0])
         except ValueError:
@@ -140,8 +163,16 @@ class StudyCLI:
         )
 
     def _cmd_status(self, args: list) -> None:
-        if len(args) < 2:
-            raise ValueError("Использование: status <id> <new|in_progress|done>")
+        if len(args) != 2:
+            msg = (
+                "Недостаточно аргументов."
+                if len(args) < 2
+                else "Слишком много аргументов."
+            )
+            raise ValueError(
+                f"{msg}\nИспользование: status <id> <new|in_progress|done>"
+            )
+
         try:
             task_id = int(args[0])
         except ValueError:
@@ -159,6 +190,10 @@ class StudyCLI:
         updated = self._service.set_task_status(task_id, new_status)
         print(f"Статус задания #{updated.id} изменен на '{updated.status.value}'.")
 
-    def _cmd_exit(self, _args: list = None) -> None:
+    def _cmd_exit(self, args: list = None) -> None:
+        if args:
+            raise ValueError(
+                "Команда 'exit' не принимает аргументов. Использование: exit"
+            )
         print("Штатное завершение работы Study-agent. До свидания!")
         self._is_running = False

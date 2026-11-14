@@ -1,5 +1,11 @@
-__pycache__/
-*.pyc
-.env
+# Виртуальное окружение
 venv/
+.venv/
+
+# Кеш Python
+__pycache__/
+*.py[cod]
+
+# Конфигурации редакторов
 .vscode/
+.idea/

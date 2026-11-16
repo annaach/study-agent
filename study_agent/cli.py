@@ -1,12 +1,12 @@
 """Пользовательский интерфейс и цикл обработки команд."""
 
 import shlex
+from typing import Optional
 from study_agent.models import TaskStatus
-from study_agent.service import (
-    StudyAgentService,
-    StudyServiceError,
-    DATETIME_FORMAT,
-)
+from study_agent.service import StudyAgentService, StudyServiceError, DATETIME_FORMAT
+from study_agent.storage import StorageError
+
+MAX_INPUT_LENGTH = 1000
 
 
 class StudyCLI:
@@ -35,10 +35,20 @@ class StudyCLI:
 
     def _handle_command(self, raw_command: str) -> None:
         """Разбор команды и вызов обработчиков с перехватом ошибок."""
+        if len(raw_command) > MAX_INPUT_LENGTH:
+            print(
+                f"[Ошибка разбора ввода]: Превышена максимальная длина команды "
+                f"({MAX_INPUT_LENGTH} символов)."
+            )
+            return
+
         try:
             tokens = shlex.split(raw_command)
         except ValueError as err:
             print(f"[Ошибка разбора ввода]: {err}")
+            return
+
+        if not tokens:
             return
 
         command = tokens[0].lower()
@@ -66,8 +76,22 @@ class StudyCLI:
             handler(args)
         except (ValueError, StudyServiceError) as exc:
             print(f"[Ошибка выполнения]: {exc}")
+        except StorageError as exc:
+            print(f"[Ошибка хранилища]: {exc}")
         except Exception as exc:  # pylint: disable=broad-except
             print(f"[Непредвиденная ошибка]: {exc}")
+
+    def _parse_task_id(self, raw_id: str) -> int:
+        """Разбор и проверка идентификатора задания."""
+        try:
+            task_id = int(raw_id)
+        except ValueError as exc:
+            raise ValueError("Идентификатор задания должен быть целым числом.") from exc
+        if task_id <= 0:
+            raise ValueError(
+                "Идентификатор задания должен быть положительным целым числом."
+            )
+        return task_id
 
     def _cmd_help(self, args: list) -> None:
         """Справка по командам."""
@@ -103,7 +127,9 @@ class StudyCLI:
             )
 
         task = self._service.add_task(args[0], args[1], args[2])
-        print(f"\nЗадание #{task.id} по предмету '{task.subject}' успешно сохранено!")
+        print(
+            f"\nЗадание #{task.id} по предмету '{task.subject}' " "успешно сохранено!"
+        )
 
     def _cmd_list(self, args: list) -> None:
         if len(args) > 1:
@@ -117,11 +143,11 @@ class StudyCLI:
             status_input = args[0].lower()
             try:
                 filter_status = TaskStatus(status_input)
-            except ValueError:
-                valid = ", ".join([s.value for s in TaskStatus])
+            except ValueError as exc:
+                valid = ", ".join(s.value for s in TaskStatus)
                 raise ValueError(
                     f"Неверный статус: '{status_input}'. Допустимые: {valid}"
-                )
+                ) from exc
 
         tasks = self._service.list_tasks(status_filter=filter_status)
         if not tasks:
@@ -135,11 +161,11 @@ class StudyCLI:
             f"{'Статус':<11} | {'Описание'}"
         )
         print("-" * 65)
-        for t in tasks:
+        for task in tasks:
             print(
-                f"{t.id:<4} | {t.subject[:15]:<15} | "
-                f"{t.deadline.strftime('%d.%m.%Y %H:%M'):<16} | "
-                f"{t.status.value:<11} | {t.description}"
+                f"{task.id:<4} | {task.subject[:15]:<15} | "
+                f"{task.deadline.strftime('%d.%m.%Y %H:%M'):<16} | "
+                f"{task.status.value:<11} | {task.description}"
             )
         print("-" * 65)
 
@@ -152,14 +178,10 @@ class StudyCLI:
             )
             raise ValueError(f"{msg}\nИспользование: done <id>")
 
-        try:
-            task_id = int(args[0])
-        except ValueError:
-            raise ValueError("Идентификатор задания должен быть целым числом.")
-
+        task_id = self._parse_task_id(args[0])
         updated = self._service.set_task_status(task_id, TaskStatus.DONE)
         print(
-            f"Задание #{updated.id} ('{updated.subject}') " f"отмечено как выполненное!"
+            f"Задание #{updated.id} ('{updated.subject}') " "отмечено как выполненное!"
         )
 
     def _cmd_status(self, args: list) -> None:
@@ -173,24 +195,20 @@ class StudyCLI:
                 f"{msg}\nИспользование: status <id> <new|in_progress|done>"
             )
 
-        try:
-            task_id = int(args[0])
-        except ValueError:
-            raise ValueError("Идентификатор задания должен быть целым числом.")
-
+        task_id = self._parse_task_id(args[0])
         status_input = args[1].lower()
         try:
             new_status = TaskStatus(status_input)
-        except ValueError:
-            valid = ", ".join([s.value for s in TaskStatus])
+        except ValueError as exc:
+            valid = ", ".join(s.value for s in TaskStatus)
             raise ValueError(
                 f"Некорректный статус '{status_input}'. Допустимые: {valid}"
-            )
+            ) from exc
 
         updated = self._service.set_task_status(task_id, new_status)
-        print(f"Статус задания #{updated.id} изменен на '{updated.status.value}'.")
+        print(f"Статус задания #{updated.id} изменен на " f"'{updated.status.value}'.")
 
-    def _cmd_exit(self, args: list = None) -> None:
+    def _cmd_exit(self, args: Optional[list] = None) -> None:
         if args:
             raise ValueError(
                 "Команда 'exit' не принимает аргументов. Использование: exit"

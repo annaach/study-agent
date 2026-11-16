@@ -3,28 +3,26 @@
 from datetime import datetime
 from typing import List, Optional
 from study_agent.models import Task, TaskStatus
-from study_agent.storage import InMemoryStorage
+from study_agent.storage import TaskStorage
 
 # Формат дедлайна: Год-Месяц-День Часы:Минуты
 DATETIME_FORMAT = "%Y-%m-%d %H:%M"
+MAX_SUBJECT_LENGTH = 100
+MAX_DESCRIPTION_LENGTH = 500
 
 
 class StudyServiceError(Exception):
     """Базовое исключение для ошибок бизнес-логики."""
 
-    pass
-
 
 class TaskNotFoundError(StudyServiceError):
     """Исключение, если задание с указанным ID не найдено."""
-
-    pass
 
 
 class StudyAgentService:
     """Сервис управления учебными задачами."""
 
-    def __init__(self, storage: InMemoryStorage) -> None:
+    def __init__(self, storage: TaskStorage) -> None:
         self._storage = storage
 
     def add_task(self, subject: str, description: str, deadline_str: str) -> Task:
@@ -34,8 +32,19 @@ class StudyAgentService:
 
         if not subject_clean:
             raise ValueError("Название предмета не может быть пустым.")
+        if len(subject_clean) > MAX_SUBJECT_LENGTH:
+            raise ValueError(
+                f"Название предмета слишком длинное "
+                f"(максимум {MAX_SUBJECT_LENGTH} символов)."
+            )
+
         if not description_clean:
             raise ValueError("Описание задания не может быть пустым.")
+        if len(description_clean) > MAX_DESCRIPTION_LENGTH:
+            raise ValueError(
+                f"Описание задания слишком длинное "
+                f"(максимум {MAX_DESCRIPTION_LENGTH} символов)."
+            )
 
         try:
             deadline = datetime.strptime(deadline_str.strip(), DATETIME_FORMAT)

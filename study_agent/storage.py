@@ -88,6 +88,11 @@ class JsonFileStorage:
             raise StorageError(
                 f"Файл хранилища '{self._file_path}' поврежден " f"(ошибка JSON): {exc}"
             ) from exc
+        except UnicodeDecodeError as exc:
+            raise StorageError(
+                f"Файл хранилища '{self._file_path}' не удалось прочитать "
+                f"как UTF-8: {exc}"
+            ) from exc
         except OSError as exc:
             raise StorageError(
                 f"Не удалось прочитать файл хранилища " f"'{self._file_path}': {exc}"

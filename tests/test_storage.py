@@ -189,3 +189,12 @@ def test_json_storage_handles_write_os_error_without_corrupting_memory(
     assert len(storage.get_all()) == 1
     assert storage.get_all()[0].subject == "Исходная"
     assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_json_storage_rejects_invalid_utf8_bytes(tmp_path: Path) -> None:
+    """Ошибка загрузки, если файл нельзя прочитать как UTF-8."""
+    storage_file = tmp_path / "broken.json"
+    storage_file.write_bytes(b"\xff")
+
+    with pytest.raises(StorageError, match="UTF-8"):
+        JsonFileStorage(storage_file)

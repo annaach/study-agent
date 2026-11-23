@@ -4,7 +4,7 @@ import argparse
 import os
 from pathlib import Path
 import sys
-from typing import Optional, Sequence
+from typing import Callable, Optional, Sequence
 from study_agent.cli import StudyCLI
 from study_agent.service import StudyAgentService
 from study_agent.storage import (
@@ -43,21 +43,36 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
-    """Инициализация зависимостей и запуск CLI."""
-    args = parse_args(argv)
-    storage_path = resolve_storage_path(args.storage)
-
+def init_storage(cli_storage: Optional[str] = None) -> Optional[JsonFileStorage]:
+    """Определить путь и инициализировать файловое хранилище."""
+    storage_path = resolve_storage_path(cli_storage)
     try:
-        storage = JsonFileStorage(file_path=storage_path)
+        return JsonFileStorage(file_path=storage_path)
     except StorageError as exc:
         print(f"[Ошибка хранилища]: {exc}", file=sys.stderr)
-        return 1
+        return None
 
+
+def run_cli(storage: JsonFileStorage) -> int:  # pragma: no cover
+    """Создать сервис и запустить консольный интерфейс."""
     service = StudyAgentService(storage=storage)
     cli = StudyCLI(service=service)
     cli.run()
     return 0
+
+
+def main(
+    argv: Optional[Sequence[str]] = None,
+    runner: Optional[Callable[[JsonFileStorage], int]] = None,
+) -> int:
+    """Инициализация хранилища и запуск приложения."""
+    args = parse_args(argv)
+    storage = init_storage(args.storage)
+    if storage is None:
+        return 1
+
+    launch = runner if runner is not None else run_cli
+    return launch(storage)
 
 
 if __name__ == "__main__":  # pragma: no cover

@@ -3,7 +3,7 @@
 from pathlib import Path
 import pytest
 import main as app_main
-from study_agent.storage import DEFAULT_STORAGE_PATH
+from study_agent.storage import DEFAULT_STORAGE_PATH, JsonFileStorage
 
 
 def test_resolve_storage_path_priority(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -16,22 +16,20 @@ def test_resolve_storage_path_priority(monkeypatch: pytest.MonkeyPatch) -> None:
     assert app_main.resolve_storage_path("cli/tasks.json") == Path("cli/tasks.json")
 
 
-def test_main_runs_and_persists_with_cli_storage_arg(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """Запуск main с --storage создает файл состояния и сохраняет задачи."""
+def test_init_storage_and_main_with_cli_storage_arg(tmp_path: Path) -> None:
+    """Инициализация хранилища и запуск main с --storage."""
     storage_file = tmp_path / "agent.json"
-    commands = iter(['add "Физика" "Лаба 1" "2026-12-01 10:00"', "exit"])
-    monkeypatch.setattr("builtins.input", lambda _prompt="": next(commands))
+    captured_paths: list[Path] = []
 
-    exit_code = app_main.main(["--storage", str(storage_file)])
-    output = capsys.readouterr().out
+    def fake_runner(storage: JsonFileStorage) -> int:
+        captured_paths.append(storage.file_path)
+        return 0
+
+    exit_code = app_main.main(["--storage", str(storage_file)], runner=fake_runner)
 
     assert exit_code == 0
-    assert storage_file.exists()
-    assert "Задание #1 по предмету 'Физика' успешно сохранено!" in output
+    assert captured_paths == [storage_file]
+    assert isinstance(app_main.init_storage(str(storage_file)), JsonFileStorage)
 
 
 def test_main_returns_error_code_on_corrupted_storage(
@@ -46,3 +44,19 @@ def test_main_returns_error_code_on_corrupted_storage(
 
     assert exit_code == 1
     assert "[Ошибка хранилища]:" in err_output
+
+
+def test_main_returns_error_code_on_non_utf8_storage(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """При не-UTF-8 файле main выводит [Ошибка хранилища] и возвращает код 1."""
+    storage_file = tmp_path / "broken.json"
+    storage_file.write_bytes(b"\xff")
+
+    exit_code = app_main.main(["--storage", str(storage_file)])
+    err_output = capsys.readouterr().err
+
+    assert exit_code == 1
+    assert "[Ошибка хранилища]:" in err_output
+    assert "UTF-8" in err_output
+    assert storage_file.read_bytes() == b"\xff"

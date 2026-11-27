@@ -6,6 +6,16 @@ venv/
 __pycache__/
 *.py[cod]
 
+# Кеш и отчеты автоматического тестирования
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Локальные данные хранилища агента
+data/
+*.json
+
 # Конфигурации редакторов
 .vscode/
 .idea/

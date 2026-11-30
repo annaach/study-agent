@@ -1,7 +1,9 @@
 """Пользовательский интерфейс и цикл обработки команд."""
 
 import shlex
+import sys
 from typing import Optional
+from study_agent.books_api import BookApiError, search_books
 from study_agent.models import TaskStatus
 from study_agent.service import StudyAgentService, StudyServiceError, DATETIME_FORMAT
 from study_agent.storage import StorageError
@@ -18,6 +20,9 @@ class StudyCLI:
 
     def run(self) -> None:
         """Главный цикл приема команд."""
+        if hasattr(sys.stdin, "reconfigure"):
+            sys.stdin.reconfigure(errors="replace")
+
         print("=" * 60)
         print("Добро пожаловать в Study-agent!")
         print("Введите 'help' для просмотра команд или 'exit' для выхода.")
@@ -32,6 +37,8 @@ class StudyCLI:
             except (KeyboardInterrupt, EOFError):
                 print("\nПринудительное завершение...")
                 self._cmd_exit()
+            except UnicodeDecodeError:
+                print("[Ошибка разбора ввода]: Некорректная кодировка ввода.")
 
     def _handle_command(self, raw_command: str) -> None:
         """Разбор команды и вызов обработчиков с перехватом ошибок."""
@@ -39,6 +46,13 @@ class StudyCLI:
             print(
                 f"[Ошибка разбора ввода]: Превышена максимальная длина команды "
                 f"({MAX_INPUT_LENGTH} символов)."
+            )
+            return
+
+        if "\ufffd" in raw_command:
+            print(
+                "[Ошибка разбора ввода]: Обнаружены некорректные символы "
+                "(ошибка кодировки)."
             )
             return
 
@@ -60,6 +74,7 @@ class StudyCLI:
             "list": self._cmd_list,
             "done": self._cmd_done,
             "status": self._cmd_status,
+            "books": self._cmd_books,
             "exit": self._cmd_exit,
             "quit": self._cmd_exit,
         }
@@ -76,6 +91,8 @@ class StudyCLI:
             handler(args)
         except (ValueError, StudyServiceError) as exc:
             print(f"[Ошибка выполнения]: {exc}")
+        except BookApiError as exc:
+            print(f"[Ошибка API]: {exc}")
         except StorageError as exc:
             print(f"[Ошибка хранилища]: {exc}")
         except Exception as exc:  # pylint: disable=broad-except
@@ -113,6 +130,9 @@ class StudyCLI:
         print("  status <id> <статус>         - Установить статус задания")
         print("  help                         - Показать эту справку")
         print("  exit / quit                  - Штатно завершить работу")
+        print("  status <id> <статус>         - Установить статус задания")
+        print("  books <запрос>               - Найти книги по теме (Open Library)")
+        print("  help                         - Показать эту справку")
 
     def _cmd_add(self, args: list) -> None:
         if len(args) != 3:
@@ -207,6 +227,31 @@ class StudyCLI:
 
         updated = self._service.set_task_status(task_id, new_status)
         print(f"Статус задания #{updated.id} изменен на " f"'{updated.status.value}'.")
+
+    def _cmd_books(self, args: list) -> None:
+        """Поиск книг через внешний API Open Library."""
+        if len(args) != 1:
+            if len(args) < 1:
+                msg = "Недостаточно аргументов."
+            else:
+                msg = (
+                    "Слишком много аргументов. "
+                    "Если запрос содержит пробелы, заключите его в кавычки."
+                )
+            raise ValueError(f"{msg}\nИспользование: books <запрос>")
+
+        books = search_books(args[0])
+        if not books:
+            print("Книги по вашему запросу не найдены.")
+            return
+
+        print(f"\nНайдено книг (показано {len(books)}):")
+        print("-" * 65)
+        for index, book in enumerate(books, start=1):
+            authors = ", ".join(book.authors) if book.authors else "Автор не указан"
+            year = str(book.year) if book.year is not None else "год не указан"
+            print(f"{index}. {book.title} — {authors} ({year})")
+        print("-" * 65)
 
     def _cmd_exit(self, args: Optional[list] = None) -> None:
         if args:

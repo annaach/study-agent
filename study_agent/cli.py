@@ -1,5 +1,7 @@
 """Пользовательский интерфейс и цикл обработки команд."""
 
+import builtins
+import os
 import shlex
 import sys
 from typing import Optional
@@ -9,6 +11,7 @@ from study_agent.service import StudyAgentService, StudyServiceError, DATETIME_F
 from study_agent.storage import StorageError
 
 MAX_INPUT_LENGTH = 1000
+_ORIGINAL_INPUT = builtins.input
 
 
 class StudyCLI:
@@ -18,11 +21,25 @@ class StudyCLI:
         self._service = service
         self._is_running = True
 
+    def _read_input(self, prompt: str) -> str:
+        """Считать строку ввода со строгой проверкой кодировки."""
+        if (
+            builtins.input is _ORIGINAL_INPUT
+            and hasattr(sys.stdin, "buffer")
+            and (not sys.stdin.isatty() or os.name != "nt")
+        ):
+            sys.stdout.write(prompt)
+            sys.stdout.flush()
+            raw_line = sys.stdin.buffer.readline()
+            if not raw_line:
+                raise EOFError
+            encoding = sys.stdin.encoding or "utf-8"
+            return raw_line.decode(encoding, errors="strict")
+
+        return input(prompt)
+
     def run(self) -> None:
         """Главный цикл приема команд."""
-        if hasattr(sys.stdin, "reconfigure"):
-            sys.stdin.reconfigure(errors="replace")
-
         print("=" * 60)
         print("Добро пожаловать в Study-agent!")
         print("Введите 'help' для просмотра команд или 'exit' для выхода.")
@@ -30,7 +47,7 @@ class StudyCLI:
 
         while self._is_running:
             try:
-                user_input = input("\n[Study-agent] > ").strip()
+                user_input = self._read_input("\n[Study-agent] > ").strip()
                 if not user_input:
                     continue
                 self._handle_command(user_input)
@@ -46,13 +63,6 @@ class StudyCLI:
             print(
                 f"[Ошибка разбора ввода]: Превышена максимальная длина команды "
                 f"({MAX_INPUT_LENGTH} символов)."
-            )
-            return
-
-        if "\ufffd" in raw_command:
-            print(
-                "[Ошибка разбора ввода]: Обнаружены некорректные символы "
-                "(ошибка кодировки)."
             )
             return
 
@@ -128,11 +138,9 @@ class StudyCLI:
         print("  list [new|in_progress|done]  - Показать задачи (по дедлайну)")
         print("  done <id>                    - Быстро отметить выполненным")
         print("  status <id> <статус>         - Установить статус задания")
-        print("  help                         - Показать эту справку")
-        print("  exit / quit                  - Штатно завершить работу")
-        print("  status <id> <статус>         - Установить статус задания")
         print("  books <запрос>               - Найти книги по теме (Open Library)")
         print("  help                         - Показать эту справку")
+        print("  exit / quit                  - Штатно завершить работу")
 
     def _cmd_add(self, args: list) -> None:
         if len(args) != 3:

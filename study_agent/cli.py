@@ -9,6 +9,7 @@ from study_agent.books_api import BookApiError, search_books
 from study_agent.models import TaskStatus
 from study_agent.service import StudyAgentService, StudyServiceError, DATETIME_FORMAT
 from study_agent.storage import StorageError
+from study_agent.chat import ChatSession, LlmError
 
 MAX_INPUT_LENGTH = 1000
 _ORIGINAL_INPUT = builtins.input
@@ -17,8 +18,13 @@ _ORIGINAL_INPUT = builtins.input
 class StudyCLI:
     """Консольный интерфейс учебного агента."""
 
-    def __init__(self, service: StudyAgentService) -> None:
+    def __init__(
+        self,
+        service: StudyAgentService,
+        chat_session: Optional[ChatSession] = None,
+    ) -> None:
         self._service = service
+        self._chat_session = chat_session if chat_session is not None else ChatSession()
         self._is_running = True
 
     def _read_input(self, prompt: str) -> str:
@@ -85,6 +91,7 @@ class StudyCLI:
             "done": self._cmd_done,
             "status": self._cmd_status,
             "books": self._cmd_books,
+            "chat": self._cmd_chat,
             "exit": self._cmd_exit,
             "quit": self._cmd_exit,
         }
@@ -139,6 +146,7 @@ class StudyCLI:
         print("  done <id>                    - Быстро отметить выполненным")
         print("  status <id> <статус>         - Установить статус задания")
         print("  books <запрос>               - Найти книги по теме (Open Library)")
+        print("  chat                         - Перейти в режим диалога с моделью")
         print("  help                         - Показать эту справку")
         print("  exit / quit                  - Штатно завершить работу")
 
@@ -260,6 +268,50 @@ class StudyCLI:
             year = str(book.year) if book.year is not None else "год не указан"
             print(f"{index}. {book.title} — {authors} ({year})")
         print("-" * 65)
+
+    def _cmd_chat(self, args: list) -> None:
+        """Запустить интерактивный режим диалога с языковой моделью."""
+        if args:
+            raise ValueError(
+                "Команда 'chat' не принимает аргументов. Использование: chat"
+            )
+
+        print(
+            "Чат запущен. Введите /clear для очистки истории " "или /exit для выхода."
+        )
+        while self._is_running:
+            try:
+                user_input = self._read_input("\n[Chat] > ").strip()
+            except UnicodeDecodeError:
+                print("[Ошибка разбора ввода]: Некорректная кодировка ввода.")
+                continue
+
+            if not user_input:
+                continue
+
+            if len(user_input) > MAX_INPUT_LENGTH:
+                print(
+                    f"[Ошибка разбора ввода]: Превышена максимальная длина "
+                    f"сообщения ({MAX_INPUT_LENGTH} символов)."
+                )
+                continue
+
+            command = user_input.lower()
+            if command == "/exit":
+                print("Выход из режима чата.")
+                return
+            if command == "/clear":
+                self._chat_session.clear()
+                print("История чата очищена.")
+                continue
+
+            try:
+                reply = self._chat_session.send(user_input)
+            except (ValueError, LlmError) as exc:
+                print(f"[Ошибка чата]: {exc}")
+                continue
+
+            print(reply)
 
     def _cmd_exit(self, args: Optional[list] = None) -> None:
         if args:

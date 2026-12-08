@@ -61,11 +61,31 @@ def run_cli(storage: JsonFileStorage) -> int:  # pragma: no cover
     return 0
 
 
+def load_dotenv_file(env_path: Path = Path(".env")) -> None:
+    """Загрузить переменные из .env, если файл существует (без перезаписи)."""
+    if not env_path.is_file():
+        return
+    try:
+        lines = env_path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return
+    for raw_line in lines:
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key:
+            os.environ.setdefault(key, value)
+
+
 def main(
     argv: Optional[Sequence[str]] = None,
     runner: Optional[Callable[[JsonFileStorage], int]] = None,
 ) -> int:
     """Инициализация хранилища и запуск приложения."""
+    load_dotenv_file()
     args = parse_args(argv)
     storage = init_storage(args.storage)
     if storage is None:

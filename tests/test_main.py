@@ -3,6 +3,7 @@
 from pathlib import Path
 import pytest
 import main as app_main
+import os
 from study_agent.storage import DEFAULT_STORAGE_PATH, JsonFileStorage
 
 
@@ -60,3 +61,19 @@ def test_main_returns_error_code_on_non_utf8_storage(
     assert "[Ошибка хранилища]:" in err_output
     assert "UTF-8" in err_output
     assert storage_file.read_bytes() == b"\xff"
+
+
+def test_load_dotenv_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Чтение .env загружает переменные и не перезаписывает уже заданные."""
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        'LLM_MODEL="model-from-file"\nLLM_API_KEY=file-key\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("LLM_MODEL", "model-from-env")
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+
+    app_main.load_dotenv_file(env_file)
+
+    assert os.environ["LLM_MODEL"] == "model-from-env"
+    assert os.environ["LLM_API_KEY"] == "file-key"

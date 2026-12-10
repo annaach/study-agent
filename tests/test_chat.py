@@ -42,6 +42,15 @@ def test_llm_config_from_env() -> None:
     with pytest.raises(LlmError, match="LLM_BASE_URL"):
         LlmConfig.from_env({})
 
+    with pytest.raises(LlmError, match="LLM_BASE_URL"):
+        LlmConfig.from_env(
+            {
+                "LLM_BASE_URL": "https://[",
+                "LLM_MODEL": "m",
+                "LLM_API_KEY": "k",
+            }
+        )
+
 
 def test_chat_session_sends_model_and_keeps_context() -> None:
     """Проверка модели, сообщений, извлечения ответа и второго запроса с историей."""

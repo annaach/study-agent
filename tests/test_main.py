@@ -77,3 +77,15 @@ def test_load_dotenv_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
 
     assert os.environ["LLM_MODEL"] == "model-from-env"
     assert os.environ["LLM_API_KEY"] == "file-key"
+
+
+def test_load_dotenv_file_invalid_utf8(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Некорректная кодировка .env выводит сообщение и не роняет запуск."""
+    broken_env = tmp_path / ".env"
+    broken_env.write_bytes(b"\xff")
+
+    app_main.load_dotenv_file(broken_env)
+
+    assert "UTF-8" in capsys.readouterr().out

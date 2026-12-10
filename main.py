@@ -67,7 +67,11 @@ def load_dotenv_file(env_path: Path = Path(".env")) -> None:
         return
     try:
         lines = env_path.read_text(encoding="utf-8").splitlines()
-    except OSError:
+    except (OSError, UnicodeDecodeError) as exc:
+        print(
+            f"[Ошибка настроек]: Не удалось прочитать '{env_path}' "
+            f"в кодировке UTF-8: {exc}"
+        )
         return
     for raw_line in lines:
         line = raw_line.strip()

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import os
 from typing import Dict, List, Mapping, Optional
 import httpx
+from urllib.parse import urlsplit
 
 DEFAULT_LLM_TIMEOUT = 30.0
 SYSTEM_PROMPT = (
@@ -51,10 +52,25 @@ class LlmConfig:
             vars_str = ", ".join(missing)
             raise LlmError(f"Не заданы настройки LLM: {vars_str}.")
 
-        if not (base_url.startswith("https://") or base_url.startswith("http://")):
+        endpoint = build_chat_completions_url(base_url)
+        try:
+            parts = urlsplit(endpoint)
+            _ = parts.port
+            parsed_url = httpx.URL(endpoint)
+        except (ValueError, httpx.InvalidURL) as exc:
+            raise LlmError(
+                "Некорректный адрес LLM_BASE_URL: проверьте формат URL."
+            ) from exc
+
+        if (
+            parts.scheme not in {"http", "https"}
+            or not parts.hostname
+            or any(ch.isspace() for ch in parts.netloc)
+            or not parsed_url.host
+        ):
             raise LlmError(
                 "Некорректный адрес LLM_BASE_URL: URL должен начинаться "
-                "с 'http://' или 'https://'."
+                "с 'http://' или 'https://' и содержать хост."
             )
 
         if timeout <= 0:
@@ -102,6 +118,10 @@ def request_chat_completion(
             response.raise_for_status()
     except httpx.TimeoutException as exc:
         raise LlmError("Превышено время ожидания ответа от языковой модели.") from exc
+    except httpx.InvalidURL as exc:
+        raise LlmError(
+            "Некорректный адрес LLM_BASE_URL: проверьте формат URL."
+        ) from exc
     except httpx.HTTPStatusError as exc:
         raise LlmError(
             f"Сервер языковой модели вернул ошибку HTTP {exc.response.status_code}."
